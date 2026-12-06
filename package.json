@@ -12,7 +12,10 @@
     "expo-media-library": "~17.0.0",
     "expo-sensors": "~14.0.0",
     "expo-status-bar": "~2.0.0",
+<<<<<<< HEAD
     "expo-haptics": "~14.0.0",
+=======
+>>>>>>> 275336b0afdc4efd1975feebab0d688b2253e02c
     "react": "18.3.1",
     "react-native": "0.76.5"
   },

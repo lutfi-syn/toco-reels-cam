@@ -3,7 +3,10 @@ import { View, Text, TouchableOpacity, StyleSheet, Alert } from 'react-native';
 import { CameraView, useCameraPermissions, useMicrophonePermissions } from 'expo-camera';
 import * as MediaLibrary from 'expo-media-library';
 import { Accelerometer } from 'expo-sensors';
+<<<<<<< HEAD
 import * as Haptics from 'expo-haptics';
+=======
+>>>>>>> 275336b0afdc4efd1975feebab0d688b2253e02c
 
 const ARROW_ICONS = {
   FORWARD: '↑ İLERİ YÜRÜ',
@@ -21,7 +24,11 @@ export default function CameraGuide({ scenario, portfolioName, onExit }) {
   const [stepIndex, setStepIndex] = useState(0);
   const [isRecording, setIsRecording] = useState(false);
   const [timer, setTimer] = useState(0);
+<<<<<<< HEAD
   const [zoom, setZoom] = useState(0);
+=======
+  const [zoom, setZoom] = useState(0); // 0 = en geniş açı
+>>>>>>> 275336b0afdc4efd1975feebab0d688b2253e02c
   const [tilt, setTilt] = useState({ x: 0, z: 0 });
 
   const cameraRef = useRef(null);
@@ -36,6 +43,10 @@ export default function CameraGuide({ scenario, portfolioName, onExit }) {
     })();
   }, []);
 
+<<<<<<< HEAD
+=======
+  // Telefon diklik ve yatay terazi sensörü
+>>>>>>> 275336b0afdc4efd1975feebab0d688b2253e02c
   useEffect(() => {
     Accelerometer.setUpdateInterval(100);
     const sub = Accelerometer.addListener(({ x, z }) => {
@@ -44,10 +55,15 @@ export default function CameraGuide({ scenario, portfolioName, onExit }) {
     return () => sub.remove();
   }, []);
 
+<<<<<<< HEAD
+=======
+  // Reels klip süre sayacı
+>>>>>>> 275336b0afdc4efd1975feebab0d688b2253e02c
   useEffect(() => {
     if (isRecording) {
       setTimer(0);
       timerRef.current = setInterval(() => {
+<<<<<<< HEAD
         setTimer((prev) => {
           const next = prev + 1;
           if (next === currentStep.duration) {
@@ -55,13 +71,22 @@ export default function CameraGuide({ scenario, portfolioName, onExit }) {
           }
           return next;
         });
+=======
+        setTimer((prev) => prev + 1);
+>>>>>>> 275336b0afdc4efd1975feebab0d688b2253e02c
       }, 1000);
     } else {
       clearInterval(timerRef.current);
     }
     return () => clearInterval(timerRef.current);
+<<<<<<< HEAD
   }, [isRecording, currentStep.duration]);
 
+=======
+  }, [isRecording]);
+
+  // Telefon tam dik (90 derece) tutuluyor mu kontrolü
+>>>>>>> 275336b0afdc4efd1975feebab0d688b2253e02c
   const isLevel = Math.abs(tilt.x) < 0.08 && Math.abs(tilt.z) < 0.15;
 
   const saveToAlbum = async (uri) => {
@@ -81,7 +106,10 @@ export default function CameraGuide({ scenario, portfolioName, onExit }) {
       cameraRef.current.stopRecording();
       setIsRecording(false);
     } else {
+<<<<<<< HEAD
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+=======
+>>>>>>> 275336b0afdc4efd1975feebab0d688b2253e02c
       setIsRecording(true);
       try {
         const video = await cameraRef.current.recordAsync({ maxDuration: 15 });
@@ -89,7 +117,11 @@ export default function CameraGuide({ scenario, portfolioName, onExit }) {
         if (stepIndex < scenario.steps.length - 1) {
           setStepIndex(stepIndex + 1);
         } else {
+<<<<<<< HEAD
           Alert.alert('Çekim Tamamlandı', 'Tüm Reels klipleri galeriye kaydedildi.');
+=======
+          Alert.alert('Çekim Tamamlandı', `Tüm Reels klipleri galeriye kaydedildi.`);
+>>>>>>> 275336b0afdc4efd1975feebab0d688b2253e02c
           onExit();
         }
       } catch (e) {
@@ -100,7 +132,10 @@ export default function CameraGuide({ scenario, portfolioName, onExit }) {
 
   const handleTakePhoto = async () => {
     if (!cameraRef.current || isRecording) return;
+<<<<<<< HEAD
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+=======
+>>>>>>> 275336b0afdc4efd1975feebab0d688b2253e02c
     const photo = await cameraRef.current.takePictureAsync({ quality: 0.9 });
     await saveToAlbum(photo.uri);
     Alert.alert('Kare Kaydedildi', `${currentStep.title} fotoğrafı albüme eklendi.`);
@@ -127,6 +162,10 @@ export default function CameraGuide({ scenario, portfolioName, onExit }) {
         zoom={zoom}
         autofocus="on"
       >
+<<<<<<< HEAD
+=======
+        {/* Üst Bilgi & İlerleme Barı */}
+>>>>>>> 275336b0afdc4efd1975feebab0d688b2253e02c
         <View style={styles.topBar}>
           <TouchableOpacity onPress={onExit} style={styles.closeBtn}>
             <Text style={styles.closeText}>✕ Çık</Text>
@@ -145,6 +184,10 @@ export default function CameraGuide({ scenario, portfolioName, onExit }) {
           </TouchableOpacity>
         </View>
 
+<<<<<<< HEAD
+=======
+        {/* Merkez Yön Oku ve Dikey Terazi Çizgisi */}
+>>>>>>> 275336b0afdc4efd1975feebab0d688b2253e02c
         <View style={styles.guideOverlay}>
           <View style={[styles.levelLine, { borderColor: isLevel ? '#22c55e' : '#ef4444' }]}>
             <Text style={[styles.levelStatus, { color: isLevel ? '#22c55e' : '#ef4444' }]}>
@@ -158,14 +201,24 @@ export default function CameraGuide({ scenario, portfolioName, onExit }) {
           </View>
 
           {isRecording && (
+<<<<<<< HEAD
             <View style={[styles.recBadge, timer >= currentStep.duration && { backgroundColor: '#16a34a' }]}>
               <Text style={styles.recText}>
                 ● KAYIT: {timer} sn / {currentStep.duration} sn {timer >= currentStep.duration ? '(SÜRE DOLDU)' : ''}
+=======
+            <View style={styles.recBadge}>
+              <Text style={styles.recText}>
+                ● KAYIT: {timer} sn / {currentStep.duration} sn
+>>>>>>> 275336b0afdc4efd1975feebab0d688b2253e02c
               </Text>
             </View>
           )}
         </View>
 
+<<<<<<< HEAD
+=======
+        {/* Alt Kontroller */}
+>>>>>>> 275336b0afdc4efd1975feebab0d688b2253e02c
         <View style={styles.bottomBar}>
           <TouchableOpacity style={styles.photoBtn} onPress={handleTakePhoto}>
             <Text style={styles.controlLabel}>FOTO</Text>
