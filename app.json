@@ -1,0 +1,35 @@
+{
+  "expo": {
+    "name": "TOCO Reels Asistanı",
+    "slug": "toco-reels-cam",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "android": {
+      "package": "com.tocoticaret.reelscam",
+      "permissions": [
+        "CAMERA",
+        "RECORD_AUDIO",
+        "READ_EXTERNAL_STORAGE",
+        "WRITE_EXTERNAL_STORAGE"
+      ]
+    },
+    "plugins": [
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Reels çekimi için kameraya erişim izni gerekiyor.",
+          "microphonePermission": "Video kaydı için mikrofona erişim izni gerekiyor.",
+          "recordAudioAndroid": true
+        }
+      ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Çekilen klipleri galeriye kaydetmek için izin gerekiyor.",
+          "savePhotosPermission": "Reels kliplerini portföy klasörüne kaydetmek için izin gerekiyor."
+        }
+      ]
+    ]
+  }
+}
