@@ -8,7 +8,9 @@
   },
   "dependencies": {
     "expo": "~52.0.0",
+    "expo-asset": "~11.0.0",
     "expo-camera": "~16.0.0",
+    "expo-font": "~13.0.0",
     "expo-media-library": "~17.0.0",
     "expo-sensors": "~14.0.0",
     "expo-status-bar": "~2.0.0",
