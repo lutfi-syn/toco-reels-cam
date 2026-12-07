@@ -16,6 +16,14 @@
     },
     "plugins": [
       [
+        "expo-build-properties",
+        {
+          "android": {
+            "kotlinVersion": "1.9.25"
+          }
+        }
+      ],
+      [
         "expo-camera",
         {
           "cameraPermission": "Reels çekimi için kameraya erişim izni gerekiyor.",
