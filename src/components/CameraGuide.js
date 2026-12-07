@@ -20,15 +20,17 @@ export default function CameraGuide({ scenario, portfolioName, onExit }) {
 
   const [stepIndex, setStepIndex] = useState(0);
   const [isRecording, setIsRecording] = useState(false);
+  const [isCameraReady, setIsCameraReady] = useState(false);
   const [timer, setTimer] = useState(0);
   const [zoom, setZoom] = useState(0);
-  const [isUltraWide, setIsUltraWide] = useState(true);
-  const [availableLenses, setAvailableLenses] = useState([]);
-  const [selectedLensId, setSelectedLensId] = useState(undefined);
+  const [lensLabel, setLensLabel] = useState('0.6x GENİŞ');
+  const [lenses, setLenses] = useState([]);
+  const [lensIndex, setLensIndex] = useState(0);
   const [tilt, setTilt] = useState({ x: 0, z: 0 });
 
   const cameraRef = useRef(null);
   const timerRef = useRef(null);
+  const recordingPromiseRef = useRef(null);
   const currentStep = scenario.steps[stepIndex];
 
   useEffect(() => {
@@ -40,39 +42,42 @@ export default function CameraGuide({ scenario, portfolioName, onExit }) {
   }, []);
 
   const handleCameraReady = async () => {
+    setIsCameraReady(true);
     try {
       if (cameraRef.current?.getAvailableLensesAsync) {
-        const lenses = await cameraRef.current.getAvailableLensesAsync('back');
-        if (Array.isArray(lenses) && lenses.length > 0) {
-          setAvailableLenses(lenses);
-          const wideLens =
-            lenses.find((l) =>
-              /ultra|wide|0\.5|0\.6/i.test(String(l?.name || l?.type || l?.id || ''))
-            ) || lenses[0];
-          if (wideLens?.id) {
-            setSelectedLensId(wideLens.id);
-            setIsUltraWide(true);
-          }
+        const list = await cameraRef.current.getAvailableLensesAsync('back');
+        if (Array.isArray(list) && list.length > 0) {
+          setLenses(list);
+          // Genellikle ultra geniş açı en küçük odak uzaklığı veya "ultra/wide" içerir
+          const wideIdx = list.findIndex((item) =>
+            /ultra|wide|0\.5|0\.6/i.test(JSON.stringify(item))
+          );
+          const chosenIdx = wideIdx >= 0 ? wideIdx : 0;
+          setLensIndex(chosenIdx);
+          setLensLabel(`LENS ${chosenIdx + 1}/${list.length}`);
         }
       }
     } catch (_) {
-      // Cihaz desteklemiyorsa varsayılan lens ile devam eder
+      // Lens listesi alınamazsa varsayılan kamera ile devam edilir
     }
   };
 
   const handleLensToggle = () => {
-    if (availableLenses.length > 1) {
-      const currentIdx = availableLenses.findIndex((l) => l.id === selectedLensId);
-      const nextIdx = (currentIdx + 1) % availableLenses.length;
-      const nextLens = availableLenses[nextIdx];
-      setSelectedLensId(nextLens.id);
-      setIsUltraWide(nextIdx === 0);
+    if (lenses.length > 1) {
+      const nextIdx = (lensIndex + 1) % lenses.length;
+      setLensIndex(nextIdx);
+      setLensLabel(`LENS ${nextIdx + 1}/${lenses.length}`);
       setZoom(0);
       return;
     }
-    const nextWide = !isUltraWide;
-    setIsUltraWide(nextWide);
-    setZoom(nextWide ? 0 : 0.2);
+    // Lens listesi tek elemanlıysa zoom ile geniş/standart geçiş yap
+    if (zoom === 0) {
+      setZoom(0.15);
+      setLensLabel('1.0x');
+    } else {
+      setZoom(0);
+      setLensLabel('0.6x GENİŞ');
+    }
   };
 
   useEffect(() => {
@@ -101,10 +106,10 @@ export default function CameraGuide({ scenario, portfolioName, onExit }) {
     return () => clearInterval(timerRef.current);
   }, [isRecording, currentStep.duration]);
 
-  // Yürüyüş ve el titremesine toleranslı diklik eşiği
-  const isLevel = Math.abs(tilt.x) < 0.22 && Math.abs(tilt.z) < 0.35;
+  const isLevel = Math.abs(tilt.x) < 0.25 && Math.abs(tilt.z) < 0.38;
 
   const saveToAlbum = async (uri) => {
+    if (!uri) return;
     const asset = await MediaLibrary.createAssetAsync(uri);
     const albumName = `TOCO_${portfolioName || 'Reels'}`;
     const album = await MediaLibrary.getAlbumAsync(albumName);
@@ -116,34 +121,61 @@ export default function CameraGuide({ scenario, portfolioName, onExit }) {
   };
 
   const handleVideoToggle = async () => {
-    if (!cameraRef.current) return;
+    if (!cameraRef.current || !isCameraReady) {
+      Alert.alert('Kamera Hazırlanıyor', 'Kamera önizlemesi tam açılmadı, bir saniye bekleyip tekrar basın.');
+      return;
+    }
+
     if (isRecording) {
-      cameraRef.current.stopRecording();
-      setIsRecording(false);
-    } else {
+      try {
+        cameraRef.current.stopRecording();
+      } catch (err) {
+        setIsRecording(false);
+      }
+      return;
+    }
+
+    try {
+      if (!micPerm?.granted) {
+        await requestMicPerm();
+      }
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
       setIsRecording(true);
-      try {
-        const video = await cameraRef.current.recordAsync({ maxDuration: 15 });
+
+      recordingPromiseRef.current = cameraRef.current.recordAsync({
+        maxDuration: 15,
+      });
+
+      const video = await recordingPromiseRef.current;
+      setIsRecording(false);
+
+      if (video?.uri) {
         await saveToAlbum(video.uri);
         if (stepIndex < scenario.steps.length - 1) {
-          setStepIndex(stepIndex + 1);
+          setStepIndex((prev) => prev + 1);
         } else {
           Alert.alert('Çekim Tamamlandı', 'Tüm Reels klipleri galeriye kaydedildi.');
           onExit();
         }
-      } catch (e) {
-        setIsRecording(false);
       }
+    } catch (e) {
+      setIsRecording(false);
+      Alert.alert('Kayıt Hatası', e?.message || 'Video kaydı başlatılamadı.');
     }
   };
 
   const handleTakePhoto = async () => {
-    if (!cameraRef.current || isRecording) return;
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    const photo = await cameraRef.current.takePictureAsync({ quality: 0.9 });
-    await saveToAlbum(photo.uri);
-    Alert.alert('Kare Kaydedildi', `${currentStep.title} fotoğrafı albüme eklendi.`);
+    if (!cameraRef.current || !isCameraReady || isRecording) return;
+    try {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      const photo = await cameraRef.current.takePictureAsync({ quality: 0.9 });
+      if (photo?.uri) {
+        await saveToAlbum(photo.uri);
+        Alert.alert('Kare Kaydedildi', `${currentStep.title} fotoğrafı albüme eklendi.`);
+      }
+    } catch (e) {
+      Alert.alert('Fotoğraf Hatası', e?.message || 'Fotoğraf çekilemedi.');
+    }
   };
 
   if (!camPerm?.granted) {
@@ -157,6 +189,8 @@ export default function CameraGuide({ scenario, portfolioName, onExit }) {
     );
   }
 
+  const activeLensId = lenses[lensIndex]?.id;
+
   return (
     <View style={styles.container}>
       <CameraView
@@ -165,7 +199,7 @@ export default function CameraGuide({ scenario, portfolioName, onExit }) {
         facing="back"
         mode="video"
         zoom={zoom}
-        selectedLens={selectedLensId}
+        selectedLens={activeLensId}
         onCameraReady={handleCameraReady}
         autofocus="on"
       >
@@ -180,7 +214,7 @@ export default function CameraGuide({ scenario, portfolioName, onExit }) {
             </Text>
           </View>
           <TouchableOpacity style={styles.zoomBtn} onPress={handleLensToggle}>
-            <Text style={styles.zoomText}>{isUltraWide ? '0.6x GENİŞ' : '1.0x ANA'}</Text>
+            <Text style={styles.zoomText}>{lensLabel}</Text>
           </TouchableOpacity>
         </View>
 
