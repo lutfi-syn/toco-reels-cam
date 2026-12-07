@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Alert } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, Alert, Linking } from 'react-native';
 import {
   Camera,
-  useCameraDevice,
+  useCameraDevices,
   useCameraPermission,
   useMicrophonePermission,
 } from 'react-native-vision-camera';
@@ -23,14 +23,36 @@ export default function CameraGuide({ scenario, portfolioName, onExit }) {
   const { hasPermission: hasMicPerm, requestPermission: requestMicPerm } = useMicrophonePermission();
   const [mediaPerm, requestMediaPerm] = MediaLibrary.usePermissions();
 
-  // Ultra geniş açı sensörünü öncelikli seçen cihaz sorgusu
-  const ultraWideDevice = useCameraDevice('back', {
-    physicalDevices: ['ultra-wide-angle-camera'],
-  });
-  const wideAngleDevice = useCameraDevice('back', {
-    physicalDevices: ['wide-angle-camera'],
-  });
-  const defaultBackDevice = useCameraDevice('back');
+  const allDevices = useCameraDevices();
+
+  const backDevices = useMemo(() => {
+    if (!Array.isArray(allDevices)) return [];
+    return allDevices.filter((d) => d && d.position === 'back');
+  }, [allDevices]);
+
+  const ultraWideDevice = useMemo(() => {
+    return (
+      backDevices.find(
+        (d) =>
+          Array.isArray(d.physicalDevices) &&
+          d.physicalDevices.includes('ultra-wide-angle-camera')
+      ) || null
+    );
+  }, [backDevices]);
+
+  const mainWideDevice = useMemo(() => {
+    return (
+      backDevices.find(
+        (d) =>
+          d.id !== ultraWideDevice?.id &&
+          Array.isArray(d.physicalDevices) &&
+          d.physicalDevices.includes('wide-angle-camera')
+      ) ||
+      backDevices.find((d) => d.id !== ultraWideDevice?.id) ||
+      backDevices[0] ||
+      null
+    );
+  }, [backDevices, ultraWideDevice]);
 
   const presets = useMemo(() => {
     const list = [];
@@ -41,36 +63,37 @@ export default function CameraGuide({ scenario, portfolioName, onExit }) {
         zoom: ultraWideDevice.neutralZoom ?? ultraWideDevice.minZoom ?? 1,
       });
     }
-    if (wideAngleDevice && wideAngleDevice.id !== ultraWideDevice?.id) {
+    if (mainWideDevice && mainWideDevice.id !== ultraWideDevice?.id) {
       list.push({
         label: '1.0x ANA',
-        device: wideAngleDevice,
-        zoom: wideAngleDevice.neutralZoom ?? 1,
+        device: mainWideDevice,
+        zoom: mainWideDevice.neutralZoom ?? 1,
       });
-      if (wideAngleDevice.maxZoom >= 2) {
+      if (mainWideDevice.maxZoom >= 2) {
         list.push({
           label: '2.0x ZOOM',
-          device: wideAngleDevice,
-          zoom: Math.min(2, wideAngleDevice.maxZoom),
+          device: mainWideDevice,
+          zoom: Math.min(2, mainWideDevice.maxZoom),
         });
       }
     }
-    if (list.length === 0 && defaultBackDevice) {
+    if (list.length === 0 && backDevices[0]) {
+      const fallback = backDevices[0];
       list.push({
         label: '0.6x GENİŞ',
-        device: defaultBackDevice,
-        zoom: defaultBackDevice.minZoom ?? 1,
+        device: fallback,
+        zoom: fallback.minZoom ?? 1,
       });
-      if (defaultBackDevice.neutralZoom && defaultBackDevice.neutralZoom > (defaultBackDevice.minZoom ?? 1)) {
+      if (fallback.neutralZoom && fallback.neutralZoom > (fallback.minZoom ?? 1)) {
         list.push({
           label: '1.0x ANA',
-          device: defaultBackDevice,
-          zoom: defaultBackDevice.neutralZoom,
+          device: fallback,
+          zoom: fallback.neutralZoom,
         });
       }
     }
     return list;
-  }, [ultraWideDevice, wideAngleDevice, defaultBackDevice]);
+  }, [ultraWideDevice, mainWideDevice, backDevices]);
 
   const [presetIndex, setPresetIndex] = useState(0);
   const [stepIndex, setStepIndex] = useState(0);
@@ -209,6 +232,9 @@ export default function CameraGuide({ scenario, portfolioName, onExit }) {
         <TouchableOpacity style={styles.btnPrimary} onPress={requestCamPerm}>
           <Text style={styles.btnText}>İzin Ver</Text>
         </TouchableOpacity>
+        <TouchableOpacity style={[styles.btnSecondary, { marginTop: 10 }]} onPress={() => Linking.openSettings()}>
+          <Text style={styles.btnText}>Uygulama Ayarlarını Aç</Text>
+        </TouchableOpacity>
       </View>
     );
   }
@@ -216,8 +242,11 @@ export default function CameraGuide({ scenario, portfolioName, onExit }) {
   if (!activeDevice) {
     return (
       <View style={styles.center}>
-        <Text style={styles.text}>Arka kamera bulunamadı</Text>
-        <TouchableOpacity style={styles.btnPrimary} onPress={onExit}>
+        <Text style={styles.text}>Arka kamera bulunamadı ({backDevices.length} kamera algılandı)</Text>
+        <TouchableOpacity style={styles.btnSecondary} onPress={() => Linking.openSettings()}>
+          <Text style={styles.btnText}>İzinleri Kontrol Et</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={[styles.btnPrimary, { marginTop: 10 }]} onPress={onExit}>
           <Text style={styles.btnText}>Geri Dön</Text>
         </TouchableOpacity>
       </View>
@@ -306,8 +335,8 @@ export default function CameraGuide({ scenario, portfolioName, onExit }) {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#000' },
   overlay: { flex: 1, justifyContent: 'space-between' },
-  center: { flex: 1, backgroundColor: '#0a0a0a', justifyContent: 'center', alignItems: 'center' },
-  text: { color: '#fff', marginBottom: 16, fontSize: 16 },
+  center: { flex: 1, backgroundColor: '#0a0a0a', justifyContent: 'center', alignItems: 'center', padding: 20 },
+  text: { color: '#fff', marginBottom: 16, fontSize: 16, textAlign: 'center' },
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -395,6 +424,7 @@ const styles = StyleSheet.create({
   recordBtnActive: { borderColor: '#ef4444' },
   recordCircle: { width: 58, height: 58, borderRadius: 29, backgroundColor: '#991b1b' },
   stopSquare: { width: 28, height: 28, borderRadius: 4, backgroundColor: '#ef4444' },
-  btnPrimary: { backgroundColor: '#7f1d1d', padding: 14, borderRadius: 10 },
+  btnPrimary: { backgroundColor: '#7f1d1d', paddingVertical: 12, paddingHorizontal: 20, borderRadius: 10 },
+  btnSecondary: { backgroundColor: '#262626', paddingVertical: 12, paddingHorizontal: 20, borderRadius: 10, borderWidth: 1, borderColor: '#525252' },
   btnText: { color: '#fff', fontWeight: '700' },
 });
