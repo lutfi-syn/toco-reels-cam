@@ -22,6 +22,9 @@ export default function CameraGuide({ scenario, portfolioName, onExit }) {
   const [isRecording, setIsRecording] = useState(false);
   const [timer, setTimer] = useState(0);
   const [zoom, setZoom] = useState(0);
+  const [isUltraWide, setIsUltraWide] = useState(true);
+  const [availableLenses, setAvailableLenses] = useState([]);
+  const [selectedLensId, setSelectedLensId] = useState(undefined);
   const [tilt, setTilt] = useState({ x: 0, z: 0 });
 
   const cameraRef = useRef(null);
@@ -36,8 +39,44 @@ export default function CameraGuide({ scenario, portfolioName, onExit }) {
     })();
   }, []);
 
+  const handleCameraReady = async () => {
+    try {
+      if (cameraRef.current?.getAvailableLensesAsync) {
+        const lenses = await cameraRef.current.getAvailableLensesAsync('back');
+        if (Array.isArray(lenses) && lenses.length > 0) {
+          setAvailableLenses(lenses);
+          const wideLens =
+            lenses.find((l) =>
+              /ultra|wide|0\.5|0\.6/i.test(String(l?.name || l?.type || l?.id || ''))
+            ) || lenses[0];
+          if (wideLens?.id) {
+            setSelectedLensId(wideLens.id);
+            setIsUltraWide(true);
+          }
+        }
+      }
+    } catch (_) {
+      // Cihaz desteklemiyorsa varsayılan lens ile devam eder
+    }
+  };
+
+  const handleLensToggle = () => {
+    if (availableLenses.length > 1) {
+      const currentIdx = availableLenses.findIndex((l) => l.id === selectedLensId);
+      const nextIdx = (currentIdx + 1) % availableLenses.length;
+      const nextLens = availableLenses[nextIdx];
+      setSelectedLensId(nextLens.id);
+      setIsUltraWide(nextIdx === 0);
+      setZoom(0);
+      return;
+    }
+    const nextWide = !isUltraWide;
+    setIsUltraWide(nextWide);
+    setZoom(nextWide ? 0 : 0.2);
+  };
+
   useEffect(() => {
-    Accelerometer.setUpdateInterval(100);
+    Accelerometer.setUpdateInterval(120);
     const sub = Accelerometer.addListener(({ x, z }) => {
       setTilt({ x, z });
     });
@@ -62,7 +101,8 @@ export default function CameraGuide({ scenario, portfolioName, onExit }) {
     return () => clearInterval(timerRef.current);
   }, [isRecording, currentStep.duration]);
 
-  const isLevel = Math.abs(tilt.x) < 0.08 && Math.abs(tilt.z) < 0.15;
+  // Yürüyüş ve el titremesine toleranslı diklik eşiği
+  const isLevel = Math.abs(tilt.x) < 0.22 && Math.abs(tilt.z) < 0.35;
 
   const saveToAlbum = async (uri) => {
     const asset = await MediaLibrary.createAssetAsync(uri);
@@ -125,6 +165,8 @@ export default function CameraGuide({ scenario, portfolioName, onExit }) {
         facing="back"
         mode="video"
         zoom={zoom}
+        selectedLens={selectedLensId}
+        onCameraReady={handleCameraReady}
         autofocus="on"
       >
         <View style={styles.topBar}>
@@ -137,11 +179,8 @@ export default function CameraGuide({ scenario, portfolioName, onExit }) {
               Adım {stepIndex + 1}/{scenario.steps.length} • Hedef: {currentStep.duration} sn
             </Text>
           </View>
-          <TouchableOpacity
-            style={styles.zoomBtn}
-            onPress={() => setZoom(zoom === 0 ? 0.15 : 0)}
-          >
-            <Text style={styles.zoomText}>{zoom === 0 ? '0.6x' : '1.0x'}</Text>
+          <TouchableOpacity style={styles.zoomBtn} onPress={handleLensToggle}>
+            <Text style={styles.zoomText}>{isUltraWide ? '0.6x GENİŞ' : '1.0x ANA'}</Text>
           </TouchableOpacity>
         </View>
 
@@ -210,7 +249,7 @@ const styles = StyleSheet.create({
   stepTitle: { color: '#fff', fontSize: 15, fontWeight: '800' },
   stepSub: { color: '#fca5a5', fontSize: 12, marginTop: 2 },
   zoomBtn: { padding: 8, backgroundColor: '#7f1d1d', borderRadius: 8 },
-  zoomText: { color: '#fff', fontWeight: '800', fontSize: 12 },
+  zoomText: { color: '#fff', fontWeight: '800', fontSize: 11 },
   guideOverlay: { alignItems: 'center', paddingHorizontal: 20 },
   levelLine: {
     borderWidth: 1.5,
