@@ -2,7 +2,6 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Alert, Linking } from 'react-native';
 import {
   Camera,
-  useCameraDevices,
   useCameraPermission,
   useMicrophonePermission,
 } from 'react-native-vision-camera';
@@ -23,12 +22,42 @@ export default function CameraGuide({ scenario, portfolioName, onExit }) {
   const { hasPermission: hasMicPerm, requestPermission: requestMicPerm } = useMicrophonePermission();
   const [mediaPerm, requestMediaPerm] = MediaLibrary.usePermissions();
 
-  const allDevices = useCameraDevices();
+  const [devices, setDevices] = useState([]);
+  const [devicesLoaded, setDevicesLoaded] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        if (!hasCamPerm) {
+          await requestCamPerm();
+        }
+        if (!hasMicPerm) {
+          await requestMicPerm();
+        }
+        if (!mediaPerm?.granted) {
+          await requestMediaPerm();
+        }
+        const list = await Camera.getAvailableCameraDevices();
+        if (active && Array.isArray(list)) {
+          setDevices(list);
+        }
+      } catch (_) {
+        // Cihaz sorgusu hatası durumunda boş liste kalır
+      } finally {
+        if (active) {
+          setDevicesLoaded(true);
+        }
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [hasCamPerm]);
 
   const backDevices = useMemo(() => {
-    if (!Array.isArray(allDevices)) return [];
-    return allDevices.filter((d) => d && d.position === 'back');
-  }, [allDevices]);
+    return devices.filter((d) => d && d.position === 'back');
+  }, [devices]);
 
   const ultraWideDevice = useMemo(() => {
     return (
@@ -106,14 +135,6 @@ export default function CameraGuide({ scenario, portfolioName, onExit }) {
   const currentStep = scenario.steps[stepIndex];
   const activePreset = presets[presetIndex] || presets[0] || null;
   const activeDevice = activePreset?.device || null;
-
-  useEffect(() => {
-    (async () => {
-      if (!hasCamPerm) await requestCamPerm();
-      if (!hasMicPerm) await requestMicPerm();
-      if (!mediaPerm?.granted) await requestMediaPerm();
-    })();
-  }, []);
 
   useEffect(() => {
     Accelerometer.setUpdateInterval(120);
@@ -225,6 +246,14 @@ export default function CameraGuide({ scenario, portfolioName, onExit }) {
     }
   };
 
+  if (!devicesLoaded) {
+    return (
+      <View style={styles.center}>
+        <Text style={styles.text}>Kamera donanımı hazırlanıyor...</Text>
+      </View>
+    );
+  }
+
   if (!hasCamPerm) {
     return (
       <View style={styles.center}>
@@ -242,7 +271,9 @@ export default function CameraGuide({ scenario, portfolioName, onExit }) {
   if (!activeDevice) {
     return (
       <View style={styles.center}>
-        <Text style={styles.text}>Arka kamera bulunamadı ({backDevices.length} kamera algılandı)</Text>
+        <Text style={styles.text}>
+          Arka kamera bulunamadı (Toplam cihaz: {devices.length}, Arka: {backDevices.length})
+        </Text>
         <TouchableOpacity style={styles.btnSecondary} onPress={() => Linking.openSettings()}>
           <Text style={styles.btnText}>İzinleri Kontrol Et</Text>
         </TouchableOpacity>
