@@ -1,10 +1,6 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Alert, Linking } from 'react-native';
-import {
-  Camera,
-  useCameraPermission,
-  useMicrophonePermission,
-} from 'react-native-vision-camera';
+import React, { useState, useEffect, useRef } from 'react';
+import { View, Text, TouchableOpacity, StyleSheet, Alert } from 'react-native';
+import { CameraView, useCameraPermissions, useMicrophonePermissions } from 'expo-camera';
 import * as MediaLibrary from 'expo-media-library';
 import { Accelerometer } from 'expo-sensors';
 import * as Haptics from 'expo-haptics';
@@ -17,95 +13,36 @@ const ARROW_ICONS = {
   TILT_UP: '↗ AŞAĞIDAN YUKARI KALDIR',
 };
 
+const ZOOM_MODES = [
+  { label: 'MAX GENİŞ (0)', zoom: 0 },
+  { label: '1.2x', zoom: 0.08 },
+  { label: '2.0x', zoom: 0.22 },
+];
+
 export default function CameraGuide({ scenario, portfolioName, onExit }) {
-  const { hasPermission: hasCamPerm, requestPermission: requestCamPerm } = useCameraPermission();
-  const { hasPermission: hasMicPerm, requestPermission: requestMicPerm } = useMicrophonePermission();
+  const [camPerm, requestCamPerm] = useCameraPermissions();
+  const [micPerm, requestMicPerm] = useMicrophonePermissions();
   const [mediaPerm, requestMediaPerm] = MediaLibrary.usePermissions();
 
-  const [devices, setDevices] = useState([]);
-  const [devicesLoaded, setDevicesLoaded] = useState(false);
-  const [deviceError, setDeviceError] = useState('');
-
-  useEffect(() => {
-    let active = true;
-    (async () => {
-      try {
-        if (!hasCamPerm) {
-          await requestCamPerm();
-        }
-        if (!hasMicPerm) {
-          await requestMicPerm();
-        }
-        if (!mediaPerm?.granted) {
-          await requestMediaPerm();
-        }
-        const list = await Camera.getAvailableCameraDevices();
-        if (active) {
-          setDevices(Array.isArray(list) ? list : []);
-          setDeviceError('');
-        }
-      } catch (err) {
-        if (active) {
-          setDeviceError(err?.message || 'Cihaz listesi alınamadı');
-        }
-      } finally {
-        if (active) {
-          setDevicesLoaded(true);
-        }
-      }
-    })();
-    return () => {
-      active = false;
-    };
-  }, [hasCamPerm]);
-
-  const backDevices = useMemo(() => {
-    return devices.filter((d) => d && (d.position === 'back' || d.position === 'external'));
-  }, [devices]);
-
-  const presets = useMemo(() => {
-    const list = [];
-    for (const dev of backDevices) {
-      const phys = Array.isArray(dev.physicalDevices) ? dev.physicalDevices : [];
-      const isUltra = phys.includes('ultra-wide-angle-camera');
-      const minZ = dev.minZoom ?? 1;
-      const neutZ = dev.neutralZoom ?? 1;
-
-      if (isUltra) {
-        list.push({
-          label: `0.6x GENİŞ (${dev.id})`,
-          device: dev,
-          zoom: neutZ || minZ,
-        });
-      } else {
-        list.push({
-          label: minZ < neutZ ? `0.6x / ${neutZ.toFixed(1)}x` : `1.0x ANA (${dev.id})`,
-          device: dev,
-          zoom: minZ < neutZ ? minZ : neutZ,
-        });
-        if (minZ < neutZ) {
-          list.push({
-            label: '1.0x ANA',
-            device: dev,
-            zoom: neutZ,
-          });
-        }
-      }
-    }
-    return list;
-  }, [backDevices]);
-
-  const [presetIndex, setPresetIndex] = useState(0);
   const [stepIndex, setStepIndex] = useState(0);
   const [isRecording, setIsRecording] = useState(false);
+  const [isCameraReady, setIsCameraReady] = useState(false);
   const [timer, setTimer] = useState(0);
+  const [zoomIdx, setZoomIdx] = useState(0);
   const [tilt, setTilt] = useState({ x: 0, z: 0 });
 
   const cameraRef = useRef(null);
   const timerRef = useRef(null);
   const currentStep = scenario.steps[stepIndex];
-  const activePreset = presets[presetIndex] || presets[0] || null;
-  const activeDevice = activePreset?.device || null;
+  const activeZoom = ZOOM_MODES[zoomIdx] || ZOOM_MODES[0];
+
+  useEffect(() => {
+    (async () => {
+      if (!camPerm?.granted) await requestCamPerm();
+      if (!micPerm?.granted) await requestMicPerm();
+      if (!mediaPerm?.granted) await requestMediaPerm();
+    })();
+  }, []);
 
   useEffect(() => {
     Accelerometer.setUpdateInterval(120);
@@ -137,8 +74,7 @@ export default function CameraGuide({ scenario, portfolioName, onExit }) {
 
   const saveToAlbum = async (uri) => {
     if (!uri) return;
-    const normalizedUri = uri.startsWith('file://') ? uri : `file://${uri}`;
-    const asset = await MediaLibrary.createAssetAsync(normalizedUri);
+    const asset = await MediaLibrary.createAssetAsync(uri);
     const albumName = `TOCO_${portfolioName || 'Reels'}`;
     const album = await MediaLibrary.getAlbumAsync(albumName);
     if (!album) {
@@ -148,17 +84,20 @@ export default function CameraGuide({ scenario, portfolioName, onExit }) {
     }
   };
 
-  const handleCycleLens = () => {
-    if (isRecording || presets.length <= 1) return;
-    setPresetIndex((prev) => (prev + 1) % presets.length);
+  const handleCycleZoom = () => {
+    if (isRecording) return;
+    setZoomIdx((prev) => (prev + 1) % ZOOM_MODES.length);
   };
 
   const handleVideoToggle = async () => {
-    if (!cameraRef.current || !activeDevice) return;
+    if (!cameraRef.current || !isCameraReady) {
+      Alert.alert('Kamera Hazırlanıyor', 'Kamera önizlemesi henüz hazır değil.');
+      return;
+    }
 
     if (isRecording) {
       try {
-        await cameraRef.current.stopRecording();
+        cameraRef.current.stopRecording();
       } catch (_) {
         setIsRecording(false);
       }
@@ -166,35 +105,24 @@ export default function CameraGuide({ scenario, portfolioName, onExit }) {
     }
 
     try {
-      if (!hasMicPerm) {
+      if (!micPerm?.granted) {
         await requestMicPerm();
       }
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
       setIsRecording(true);
 
-      cameraRef.current.startRecording({
-        fileType: 'mp4',
-        onRecordingFinished: async (video) => {
-          setIsRecording(false);
-          try {
-            if (video?.path) {
-              await saveToAlbum(video.path);
-              if (stepIndex < scenario.steps.length - 1) {
-                setStepIndex((prev) => prev + 1);
-              } else {
-                Alert.alert('Çekim Tamamlandı', 'Tüm Reels klipleri galeriye kaydedildi.');
-                onExit();
-              }
-            }
-          } catch (saveErr) {
-            Alert.alert('Kayıt Aktarım Hatası', saveErr?.message || 'Video albüme kaydedilemedi.');
-          }
-        },
-        onRecordingError: (err) => {
-          setIsRecording(false);
-          Alert.alert('Kayıt Hatası', err?.message || 'Video kaydı sırasında hata oluştu.');
-        },
-      });
+      const video = await cameraRef.current.recordAsync({ maxDuration: 15 });
+      setIsRecording(false);
+
+      if (video?.uri) {
+        await saveToAlbum(video.uri);
+        if (stepIndex < scenario.steps.length - 1) {
+          setStepIndex((prev) => prev + 1);
+        } else {
+          Alert.alert('Çekim Tamamlandı', 'Tüm Reels klipleri galeriye kaydedildi.');
+          onExit();
+        }
+      }
     } catch (e) {
       setIsRecording(false);
       Alert.alert('Kayıt Hatası', e?.message || 'Video kaydı başlatılamadı.');
@@ -202,14 +130,12 @@ export default function CameraGuide({ scenario, portfolioName, onExit }) {
   };
 
   const handleTakePhoto = async () => {
-    if (!cameraRef.current || !activeDevice || isRecording) return;
+    if (!cameraRef.current || !isCameraReady || isRecording) return;
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      const photo = await cameraRef.current.takePhoto({
-        flash: 'off',
-      });
-      if (photo?.path) {
-        await saveToAlbum(photo.path);
+      const photo = await cameraRef.current.takePictureAsync({ quality: 0.9 });
+      if (photo?.uri) {
+        await saveToAlbum(photo.uri);
         Alert.alert('Kare Kaydedildi', `${currentStep.title} fotoğrafı albüme eklendi.`);
       }
     } catch (e) {
@@ -217,64 +143,29 @@ export default function CameraGuide({ scenario, portfolioName, onExit }) {
     }
   };
 
-  if (!devicesLoaded) {
-    return (
-      <View style={styles.center}>
-        <Text style={styles.text}>Kamera donanımı hazırlanıyor...</Text>
-      </View>
-    );
-  }
-
-  if (!hasCamPerm) {
+  if (!camPerm?.granted) {
     return (
       <View style={styles.center}>
         <Text style={styles.text}>Kamera izni gerekli</Text>
         <TouchableOpacity style={styles.btnPrimary} onPress={requestCamPerm}>
           <Text style={styles.btnText}>İzin Ver</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={[styles.btnSecondary, { marginTop: 10 }]} onPress={() => Linking.openSettings()}>
-          <Text style={styles.btnText}>Uygulama Ayarlarını Aç</Text>
-        </TouchableOpacity>
       </View>
     );
   }
-
-  if (!activeDevice) {
-    return (
-      <View style={styles.center}>
-        <Text style={styles.text}>
-          Arka kamera bulunamadı (Cihaz: {devices.length}, Arka: {backDevices.length})
-          {deviceError ? `\nHata: ${deviceError}` : ''}
-        </Text>
-        <TouchableOpacity style={styles.btnSecondary} onPress={() => Linking.openSettings()}>
-          <Text style={styles.btnText}>İzinleri Kontrol Et</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={[styles.btnPrimary, { marginTop: 10 }]} onPress={onExit}>
-          <Text style={styles.btnText}>Geri Dön</Text>
-        </TouchableOpacity>
-      </View>
-    );
-  }
-
-  const targetZoom = Math.min(
-    Math.max(activePreset?.zoom ?? 1, activeDevice.minZoom ?? 1),
-    activeDevice.maxZoom ?? 1
-  );
 
   return (
     <View style={styles.container}>
-      <Camera
+      <CameraView
         ref={cameraRef}
-        style={StyleSheet.absoluteFill}
-        device={activeDevice}
-        isActive={true}
-        zoom={targetZoom}
-        video={true}
-        photo={true}
-        audio={Boolean(hasMicPerm)}
-      />
-
-      <View style={styles.overlay}>
+        style={styles.camera}
+        facing="back"
+        mode="video"
+        zoom={activeZoom.zoom}
+        videoStabilizationMode="off"
+        onCameraReady={() => setIsCameraReady(true)}
+        autofocus="on"
+      >
         <View style={styles.topBar}>
           <TouchableOpacity onPress={onExit} style={styles.closeBtn}>
             <Text style={styles.closeText}>✕ Çık</Text>
@@ -285,10 +176,8 @@ export default function CameraGuide({ scenario, portfolioName, onExit }) {
               Adım {stepIndex + 1}/{scenario.steps.length} • Hedef: {currentStep.duration} sn
             </Text>
           </View>
-          <TouchableOpacity style={styles.zoomBtn} onPress={handleCycleLens}>
-            <Text style={styles.zoomText}>
-              {activePreset?.label || '0.6x GENİŞ'} ({presetIndex + 1}/{presets.length || 1})
-            </Text>
+          <TouchableOpacity style={styles.zoomBtn} onPress={handleCycleZoom}>
+            <Text style={styles.zoomText}>{activeZoom.label}</Text>
           </TouchableOpacity>
         </View>
 
@@ -332,16 +221,16 @@ export default function CameraGuide({ scenario, portfolioName, onExit }) {
             <Text style={styles.controlLabel}>ATLA ⏭</Text>
           </TouchableOpacity>
         </View>
-      </View>
+      </CameraView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#000' },
-  overlay: { flex: 1, justifyContent: 'space-between' },
-  center: { flex: 1, backgroundColor: '#0a0a0a', justifyContent: 'center', alignItems: 'center', padding: 20 },
-  text: { color: '#fff', marginBottom: 16, fontSize: 16, textAlign: 'center' },
+  camera: { flex: 1, justifyContent: 'space-between' },
+  center: { flex: 1, backgroundColor: '#0a0a0a', justifyContent: 'center', alignItems: 'center' },
+  text: { color: '#fff', marginBottom: 16, fontSize: 16 },
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -429,7 +318,6 @@ const styles = StyleSheet.create({
   recordBtnActive: { borderColor: '#ef4444' },
   recordCircle: { width: 58, height: 58, borderRadius: 29, backgroundColor: '#991b1b' },
   stopSquare: { width: 28, height: 28, borderRadius: 4, backgroundColor: '#ef4444' },
-  btnPrimary: { backgroundColor: '#7f1d1d', paddingVertical: 12, paddingHorizontal: 20, borderRadius: 10 },
-  btnSecondary: { backgroundColor: '#262626', paddingVertical: 12, paddingHorizontal: 20, borderRadius: 10, borderWidth: 1, borderColor: '#525252' },
+  btnPrimary: { backgroundColor: '#7f1d1d', padding: 14, borderRadius: 10 },
   btnText: { color: '#fff', fontWeight: '700' },
 });
