@@ -19,19 +19,16 @@
         "expo-build-properties",
         {
           "android": {
-            "kotlinVersion": "1.9.25",
-            "minSdkVersion": 24,
-            "compileSdkVersion": 35,
-            "targetSdkVersion": 35
+            "kotlinVersion": "1.9.25"
           }
         }
       ],
       [
-        "react-native-vision-camera",
+        "expo-camera",
         {
-          "cameraPermissionText": "Reels çekimi için kameraya erişim izni gerekiyor.",
-          "enableMicrophonePermission": true,
-          "microphonePermissionText": "Video kaydı için mikrofona erişim izni gerekiyor."
+          "cameraPermission": "Reels çekimi için kameraya erişim izni gerekiyor.",
+          "microphonePermission": "Video kaydı için mikrofona erişim izni gerekiyor.",
+          "recordAudioAndroid": true
         }
       ],
       [
